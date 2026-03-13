@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tetris — ARCADE NEXUS</title>
+<link rel="stylesheet" href="../../css/main.css">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@300;500;700&display=swap" rel="stylesheet">
+</head>
+<body class="game-page">
+<div class="bg-effects"><div class="bg-orb orb1"></div><div class="scanlines"></div></div>
+<div class="game-topbar">
+  <a href="../../index.html" class="back-btn">← LOBBY</a>
+  <div class="game-title-bar" style="color:#8338ec">🟦 TETRIS</div>
+  <div class="score-bar">
+    <div class="score-pill">SCORE: <span id="score">0</span></div>
+    <div class="hiscore-pill">LINES: <span id="lines">0</span></div>
+  </div>
+</div>
+<div class="game-wrap" style="gap:20px;flex-wrap:wrap;">
+  <canvas id="c"></canvas>
+  <div style="display:flex;flex-direction:column;gap:16px;z-index:10;">
+    <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:16px;text-align:center;">
+      <div style="font-size:0.65rem;letter-spacing:0.3em;color:rgba(255,255,255,0.3);margin-bottom:8px;font-family:'Orbitron',monospace">NEXT</div>
+      <canvas id="next" width="100" height="100"></canvas>
+    </div>
+    <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:16px;text-align:center;">
+      <div style="font-size:0.65rem;letter-spacing:0.3em;color:rgba(255,255,255,0.3);margin-bottom:4px;font-family:'Orbitron',monospace">LEVEL</div>
+      <div id="level" style="font-family:'Orbitron',monospace;font-size:1.5rem;color:#8338ec">1</div>
+    </div>
+  </div>
+</div>
+<div class="overlay" id="startScreen">
+  <div class="overlay-icon">🟦</div>
+  <div class="overlay-title">TETRIS</div>
+  <div class="overlay-sub">Stack the falling pieces and clear lines to score. Speed increases each level!</div>
+  <button class="overlay-btn" onclick="startGame()">▶ START GAME</button>
+  <a href="../../index.html" class="overlay-btn-secondary">← BACK TO LOBBY</a>
+</div>
+<div class="overlay hidden" id="gameOverScreen">
+  <div class="overlay-icon">💀</div>
+  <div class="overlay-title" style="color:#ff006e">GAME OVER</div>
+  <div class="overlay-score">SCORE: <span id="finalScore">0</span></div>
+  <button class="overlay-btn" onclick="startGame()">↺ PLAY AGAIN</button>
+  <a href="../../index.html" class="overlay-btn-secondary">← BACK TO LOBBY</a>
+</div>
+<div class="controls-hint">
+  <span><span class="ctrl-key">← →</span><span class="ctrl-label">MOVE</span></span>
+  <span><span class="ctrl-key">↑</span><span class="ctrl-label">ROTATE</span></span>
+  <span><span class="ctrl-key">↓</span><span class="ctrl-label">SOFT DROP</span></span>
+  <span><span class="ctrl-key">SPACE</span><span class="ctrl-label">HARD DROP</span></span>
+</div>
+<div class="mobile-dpad">
+  <div class="dpad-row"><button class="dpad-btn" data-key="ArrowUp">↻</button></div>
+  <div class="dpad-row">
+    <button class="dpad-btn" data-key="ArrowLeft">←</button>
+    <button class="dpad-btn" data-key="ArrowDown">↓</button>
+    <button class="dpad-btn" data-key="ArrowRight">→</button>
+  </div>
+  <div class="dpad-row"><button class="dpad-btn" data-key=" " style="width:112px;font-size:0.7rem;font-family:Orbitron">DROP</button></div>
+</div>
+<script>
+const canvas=document.getElementById('c'), ctx=canvas.getContext('2d');
+const nextC=document.getElementById('next'), nCtx=nextC.getContext('2d');
+const W=10,H=20,BS=28;
+canvas.width=W*BS; canvas.height=H*BS;
+const PIECES=[
+  {shape:[[1,1,1,1]],color:'#00f5ff'},
+  {shape:[[1,1],[1,1]],color:'#ffbe0b'},
+  {shape:[[0,1,0],[1,1,1]],color:'#8338ec'},
+  {shape:[[1,0,0],[1,1,1]],color:'#ff9500'},
+  {shape:[[0,0,1],[1,1,1]],color:'#06ffa5'},
+  {shape:[[1,1,0],[0,1,1]],color:'#ff006e'},
+  {shape:[[0,1,1],[1,1,0]],color:'#00f5ff'},
+];
+let board,cur,next,score,lines,level,loop,speed;
+
+function rnd(){return PIECES[Math.floor(Math.random()*PIECES.length)];}
+function clone(p){return{shape:p.shape.map(r=>[...r]),color:p.color};}
+function rotate(s){return s[0].map((_,i)=>s.map(r=>r[i]).reverse());}
+function valid(shape,x,y){
+  for(let r=0;r<shape.length;r++)for(let c=0;c<shape[r].length;c++){
+    if(!shape[r][c])continue;
+    if(x+c<0||x+c>=W||y+r>=H)return false;
+    if(y+r>=0&&board[y+r][x+c])return false;
+  }
+  return true;
+}
+
+function startGame(){
+  ['startScreen','gameOverScreen'].forEach(id=>document.getElementById(id).classList.add('hidden'));
+  board=Array.from({length:H},()=>Array(W).fill(0));
+  score=0;lines=0;level=1;speed=500;
+  document.getElementById('score').textContent=0;
+  document.getElementById('lines').textContent=0;
+  document.getElementById('level').textContent=1;
+  next=rnd(); spawnPiece();
+  clearInterval(loop); loop=setInterval(tick,speed);
+}
+
+function spawnPiece(){
+  cur={...clone(next), x:3, y:0};
+  next=rnd(); drawNext();
+  if(!valid(cur.shape,cur.x,cur.y)){endGame();}
+}
+
+function tick(){
+  if(valid(cur.shape,cur.x,cur.y+1))cur.y++;
+  else lock();
+  draw();
+}
+
+function lock(){
+  cur.shape.forEach((r,ri)=>r.forEach((v,ci)=>{if(v&&cur.y+ri>=0)board[cur.y+ri][cur.x+ci]=cur.color;}));
+  let cleared=0;
+  for(let r=H-1;r>=0;r--){
+    if(board[r].every(c=>c)){board.splice(r,1);board.unshift(Array(W).fill(0));cleared++;r++;}
+  }
+  const pts=[0,100,300,500,800][cleared]||0;
+  score+=pts*(level);lines+=cleared;
+  level=Math.floor(lines/10)+1;
+  speed=Math.max(80,500-level*40);
+  document.getElementById('score').textContent=score;
+  document.getElementById('lines').textContent=lines;
+  document.getElementById('level').textContent=level;
+  clearInterval(loop);loop=setInterval(tick,speed);
+  spawnPiece();
+}
+
+function draw(){
+  ctx.fillStyle='#0d1117';ctx.fillRect(0,0,canvas.width,canvas.height);
+  // grid
+  ctx.strokeStyle='rgba(255,255,255,0.03)';ctx.lineWidth=0.5;
+  for(let x=0;x<W;x++){ctx.beginPath();ctx.moveTo(x*BS,0);ctx.lineTo(x*BS,canvas.height);ctx.stroke();}
+  for(let y=0;y<H;y++){ctx.beginPath();ctx.moveTo(0,y*BS);ctx.lineTo(canvas.width,y*BS);ctx.stroke();}
+  // board
+  board.forEach((row,r)=>row.forEach((v,c)=>{
+    if(!v)return;
+    ctx.save();ctx.shadowBlur=8;ctx.shadowColor=v;ctx.fillStyle=v;
+    ctx.fillRect(c*BS+1,r*BS+1,BS-2,BS-2);ctx.restore();
+  }));
+  // ghost piece
+  let ghostY=cur.y;
+  while(valid(cur.shape,cur.x,ghostY+1))ghostY++;
+  if(ghostY!==cur.y){
+    cur.shape.forEach((r,ri)=>r.forEach((v,ci)=>{
+      if(!v)return;
+      ctx.fillStyle='rgba(255,255,255,0.08)';
+      ctx.fillRect((cur.x+ci)*BS+1,(ghostY+ri)*BS+1,BS-2,BS-2);
+    }));
+  }
+  // current piece
+  cur.shape.forEach((r,ri)=>r.forEach((v,ci)=>{
+    if(!v||cur.y+ri<0)return;
+    ctx.save();ctx.shadowBlur=15;ctx.shadowColor=cur.color;ctx.fillStyle=cur.color;
+    ctx.fillRect((cur.x+ci)*BS+1,(cur.y+ri)*BS+1,BS-2,BS-2);ctx.restore();
+  }));
+}
+
+function drawNext(){
+  nCtx.fillStyle='#0d1117';nCtx.fillRect(0,0,100,100);
+  const s=next.shape, bs=20;
+  const ox=(100-s[0].length*bs)/2, oy=(100-s.length*bs)/2;
+  s.forEach((r,ri)=>r.forEach((v,ci)=>{
+    if(!v)return;
+    nCtx.save();nCtx.shadowBlur=10;nCtx.shadowColor=next.color;nCtx.fillStyle=next.color;
+    nCtx.fillRect(ox+ci*bs+1,oy+ri*bs+1,bs-2,bs-2);nCtx.restore();
+  }));
+}
+
+function endGame(){clearInterval(loop);document.getElementById('finalScore').textContent=score;document.getElementById('gameOverScreen').classList.remove('hidden');}
+
+window.addEventListener('keydown',e=>{
+  if(document.getElementById('startScreen').classList.contains('hidden')===false)return;
+  if(e.key==='ArrowLeft'&&valid(cur.shape,cur.x-1,cur.y))cur.x--;
+  if(e.key==='ArrowRight'&&valid(cur.shape,cur.x+1,cur.y))cur.x++;
+  if(e.key==='ArrowDown'&&valid(cur.shape,cur.x,cur.y+1))cur.y++;
+  if(e.key==='ArrowUp'){ const r=rotate(cur.shape); if(valid(r,cur.x,cur.y))cur.shape=r; }
+  if(e.key===' '){ while(valid(cur.shape,cur.x,cur.y+1))cur.y++; lock(); }
+  if(['ArrowLeft','ArrowRight','ArrowDown','ArrowUp',' '].includes(e.key))e.preventDefault();
+  draw();
+});
+document.querySelectorAll('.dpad-btn').forEach(btn=>{
+  btn.addEventListener('touchstart',e=>{e.preventDefault();window.dispatchEvent(new KeyboardEvent('keydown',{key:btn.dataset.key}));});
+});
+ctx.fillStyle='#0d1117';ctx.fillRect(0,0,canvas.width,canvas.height);
+</script>
+</body>
+</html>

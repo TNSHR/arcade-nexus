@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Breakout — ARCADE NEXUS</title>
+<link rel="stylesheet" href="../../css/main.css">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@300;500;700&display=swap" rel="stylesheet">
+</head>
+<body class="game-page">
+<div class="bg-effects"><div class="bg-orb orb2"></div><div class="scanlines"></div></div>
+<div class="game-topbar">
+  <a href="../../index.html" class="back-btn">← LOBBY</a>
+  <div class="game-title-bar" style="color:#00f5ff">🧱 BREAKOUT</div>
+  <div class="score-bar">
+    <div class="score-pill">SCORE: <span id="score">0</span></div>
+    <div class="hiscore-pill">BEST: <span id="hiscore">0</span></div>
+  </div>
+</div>
+<div class="game-wrap"><canvas id="c"></canvas></div>
+<div class="overlay" id="startScreen">
+  <div class="overlay-icon">🧱</div>
+  <div class="overlay-title">BREAKOUT</div>
+  <div class="overlay-sub">Move the paddle to bounce the ball and smash all the bricks. Don't let the ball fall!</div>
+  <button class="overlay-btn" onclick="startGame()">▶ START GAME</button>
+  <a href="../../index.html" class="overlay-btn-secondary">← BACK TO LOBBY</a>
+</div>
+<div class="overlay hidden" id="winScreen">
+  <div class="overlay-icon">🏆</div>
+  <div class="overlay-title" style="color:#ffbe0b">YOU WIN!</div>
+  <div class="overlay-score">SCORE: <span id="winScore">0</span></div>
+  <button class="overlay-btn" onclick="startGame()">▶ PLAY AGAIN</button>
+  <a href="../../index.html" class="overlay-btn-secondary">← BACK TO LOBBY</a>
+</div>
+<div class="overlay hidden" id="gameOverScreen">
+  <div class="overlay-icon">💀</div>
+  <div class="overlay-title" style="color:#ff006e">GAME OVER</div>
+  <div class="overlay-score">SCORE: <span id="finalScore">0</span></div>
+  <button class="overlay-btn" onclick="startGame()">↺ PLAY AGAIN</button>
+  <a href="../../index.html" class="overlay-btn-secondary">← BACK TO LOBBY</a>
+</div>
+<div class="controls-hint">
+  <span><span class="ctrl-key">MOUSE</span><span class="ctrl-label">MOVE PADDLE</span></span>
+  <span><span class="ctrl-key">← →</span><span class="ctrl-label">ARROW KEYS</span></span>
+</div>
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const W = Math.min(window.innerWidth - 40, 560);
+const H = Math.min(window.innerHeight - 180, 480);
+canvas.width = W; canvas.height = H;
+const COLS = 9, ROWS = 6, brickPad = 5;
+const bW = (W - 20) / COLS, bH = 24;
+const colors = ['#ff006e','#ff9500','#ffbe0b','#06ffa5','#00f5ff','#8338ec'];
+let paddle, ball, bricks, score, hiscore=0, loop, lives;
+
+function makeBricks() {
+  const arr = [];
+  for (let r=0;r<ROWS;r++) for (let c=0;c<COLS;c++)
+    arr.push({x:10+c*bW, y:55+r*(bH+brickPad), alive:true, row:r, pts:ROWS-r});
+  return arr;
+}
+
+function startGame() {
+  ['startScreen','gameOverScreen','winScreen'].forEach(id => document.getElementById(id).classList.add('hidden'));
+  const pw = 110;
+  paddle = {x:(W-pw)/2, y:H-28, w:pw, h:13};
+  ball = {x:W/2, y:H-50, vx:3.5*(Math.random()<0.5?1:-1), vy:-3.8, r:8};
+  bricks = makeBricks(); score = 0; lives = 3;
+  document.getElementById('score').textContent = 0;
+  clearInterval(loop); loop = setInterval(tick, 16);
+}
+
+function tick() {
+  ball.x += ball.vx; ball.y += ball.vy;
+  if (ball.x < ball.r || ball.x > W-ball.r) ball.vx *= -1;
+  if (ball.y < ball.r) ball.vy *= -1;
+  if (ball.y > H+ball.r) {
+    lives--;
+    if (lives <= 0) return endGame();
+    ball.x=W/2; ball.y=H-50; ball.vx=3.5*(Math.random()<0.5?1:-1); ball.vy=-3.8;
+  }
+  // paddle bounce
+  if (ball.y+ball.r > paddle.y && ball.y-ball.r < paddle.y+paddle.h && ball.x > paddle.x && ball.x < paddle.x+paddle.w) {
+    ball.vy = -Math.abs(ball.vy);
+    ball.vx = ((ball.x - (paddle.x+paddle.w/2)) / (paddle.w/2)) * 5;
+  }
+  // brick collisions
+  let allGone = true;
+  bricks.forEach(b => {
+    if (!b.alive) return;
+    allGone = false;
+    if (ball.x>b.x && ball.x<b.x+bW-brickPad && ball.y-ball.r<b.y+bH && ball.y+ball.r>b.y) {
+      b.alive=false; ball.vy*=-1; score+=b.pts*10;
+      document.getElementById('score').textContent = score;
+      if (score>hiscore){hiscore=score;document.getElementById('hiscore').textContent=hiscore;}
+    }
+  });
+  if (bricks.filter(b=>b.alive).length===0) return winGame();
+  draw();
+}
+
+function draw() {
+  ctx.fillStyle='#0d1117'; ctx.fillRect(0,0,W,H);
+  // lives
+  for(let i=0;i<3;i++){
+    ctx.beginPath(); ctx.arc(18+i*22,20,7,0,Math.PI*2);
+    ctx.fillStyle = i<lives?'#ff006e':'rgba(255,255,255,0.1)'; ctx.fill();
+  }
+  // bricks
+  bricks.filter(b=>b.alive).forEach(b=>{
+    ctx.save(); ctx.shadowBlur=10; ctx.shadowColor=colors[b.row];
+    ctx.fillStyle=colors[b.row];
+    ctx.beginPath(); ctx.roundRect(b.x, b.y, bW-brickPad, bH, 5); ctx.fill();
+    ctx.strokeStyle='rgba(255,255,255,0.15)'; ctx.lineWidth=1;
+    ctx.beginPath(); ctx.roundRect(b.x, b.y, bW-brickPad, bH, 5); ctx.stroke();
+    ctx.restore();
+  });
+  // paddle
+  const grad = ctx.createLinearGradient(paddle.x, 0, paddle.x+paddle.w, 0);
+  grad.addColorStop(0,'#00f5ff'); grad.addColorStop(1,'#8338ec');
+  ctx.save(); ctx.shadowBlur=20; ctx.shadowColor='#00f5ff';
+  ctx.fillStyle=grad; ctx.beginPath(); ctx.roundRect(paddle.x,paddle.y,paddle.w,paddle.h,7); ctx.fill();
+  ctx.restore();
+  // ball
+  ctx.save(); ctx.shadowBlur=25; ctx.shadowColor='#fff';
+  ctx.fillStyle='#fff'; ctx.beginPath(); ctx.arc(ball.x,ball.y,ball.r,0,Math.PI*2); ctx.fill();
+  ctx.restore();
+}
+
+function endGame(){clearInterval(loop);document.getElementById('finalScore').textContent=score;document.getElementById('gameOverScreen').classList.remove('hidden');}
+function winGame(){clearInterval(loop);document.getElementById('winScore').textContent=score;document.getElementById('winScreen').classList.remove('hidden');}
+
+canvas.addEventListener('mousemove', e=>{
+  const r=canvas.getBoundingClientRect();
+  paddle.x = Math.max(0, Math.min(W-paddle.w, e.clientX-r.left-paddle.w/2));
+});
+window.addEventListener('keydown', e=>{
+  if(e.key==='ArrowLeft') paddle.x=Math.max(0,paddle.x-22);
+  if(e.key==='ArrowRight') paddle.x=Math.min(W-paddle.w,paddle.x+22);
+});
+canvas.addEventListener('touchmove', e=>{
+  e.preventDefault();
+  const r=canvas.getBoundingClientRect();
+  paddle.x=Math.max(0,Math.min(W-paddle.w,e.touches[0].clientX-r.left-paddle.w/2));
+},{passive:false});
+ctx.fillStyle='#0d1117'; ctx.fillRect(0,0,W,H);
+</script>
+</body>
+</html>

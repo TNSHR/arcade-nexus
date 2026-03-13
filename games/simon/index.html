@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Simon Says — ARCADE NEXUS</title>
+<link rel="stylesheet" href="../../css/main.css">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@300;500;700&display=swap" rel="stylesheet">
+<style>
+.simon-board{position:relative;width:320px;height:320px;z-index:10;}
+.simon-btn{
+  position:absolute;width:148px;height:148px;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;
+  font-size:0.7rem;font-family:'Orbitron',monospace;font-weight:700;
+  letter-spacing:0.1em;color:rgba(255,255,255,0.4);
+  transition:all 0.1s;border:none;outline:none;
+  -webkit-tap-highlight-color:transparent;
+}
+.simon-btn:nth-child(1){top:0;left:0;background:rgba(255,0,110,0.15);border-radius:50% 10px 50% 10px;border:2px solid rgba(255,0,110,0.25);}
+.simon-btn:nth-child(2){top:0;right:0;background:rgba(6,255,165,0.15);border-radius:10px 50% 10px 50%;border:2px solid rgba(6,255,165,0.25);}
+.simon-btn:nth-child(3){bottom:0;left:0;background:rgba(255,190,11,0.15);border-radius:10px 50% 10px 50%;border:2px solid rgba(255,190,11,0.25);}
+.simon-btn:nth-child(4){bottom:0;right:0;background:rgba(131,56,236,0.15);border-radius:50% 10px 50% 10px;border:2px solid rgba(131,56,236,0.25);}
+.simon-btn.lit:nth-child(1){background:rgba(255,0,110,0.85);box-shadow:0 0 50px #ff006e;color:#fff;transform:scale(0.95);}
+.simon-btn.lit:nth-child(2){background:rgba(6,255,165,0.85);box-shadow:0 0 50px #06ffa5;color:#000;transform:scale(0.95);}
+.simon-btn.lit:nth-child(3){background:rgba(255,190,11,0.85);box-shadow:0 0 50px #ffbe0b;color:#000;transform:scale(0.95);}
+.simon-btn.lit:nth-child(4){background:rgba(131,56,236,0.85);box-shadow:0 0 50px #8338ec;color:#fff;transform:scale(0.95);}
+.simon-btn.wrong{animation:shake 0.4s ease;}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+.simon-center{
+  position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+  width:70px;height:70px;border-radius:50%;
+  background:#0d1117;border:2px solid rgba(255,255,255,0.1);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  z-index:5;
+}
+.simon-round{font-family:'Orbitron',monospace;font-size:0.6rem;color:rgba(255,255,255,0.3);letter-spacing:0.1em;}
+.simon-num{font-family:'Orbitron',monospace;font-size:1.3rem;font-weight:900;color:#fff;}
+.simon-status{margin-top:20px;font-family:'Orbitron',monospace;font-size:0.75rem;letter-spacing:0.2em;color:rgba(255,255,255,0.4);text-align:center;z-index:10;height:20px;}
+.simon-status.watching{color:#ffbe0b;}
+.simon-status.your-turn{color:#06ffa5;animation:pulse 0.8s ease-in-out infinite;}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.5}}
+.game-wrap{flex-direction:column;}
+</style>
+</head>
+<body class="game-page">
+<div class="bg-effects"><div class="bg-orb orb1" style="background:#8338ec"></div><div class="scanlines"></div></div>
+<div class="game-topbar">
+  <a href="../../index.html" class="back-btn">← LOBBY</a>
+  <div class="game-title-bar" style="color:#8338ec">🔴 SIMON SAYS</div>
+  <div class="score-bar">
+    <div class="score-pill">SCORE: <span id="score">0</span></div>
+    <div class="hiscore-pill">BEST: <span id="hiscore">0</span></div>
+  </div>
+</div>
+<div class="game-wrap">
+  <div class="simon-board" id="simonBoard">
+    <button class="simon-btn" id="btn0">RED</button>
+    <button class="simon-btn" id="btn1">GREEN</button>
+    <button class="simon-btn" id="btn2">YELLOW</button>
+    <button class="simon-btn" id="btn3">PURPLE</button>
+    <div class="simon-center">
+      <div class="simon-round">ROUND</div>
+      <div class="simon-num" id="roundNum">-</div>
+    </div>
+  </div>
+  <div class="simon-status" id="simonStatus">PRESS START</div>
+</div>
+<div class="overlay" id="startScreen">
+  <div class="overlay-icon">🔴</div>
+  <div class="overlay-title">SIMON SAYS</div>
+  <div class="overlay-sub">Watch the sequence of flashing colors. Repeat it back in the exact same order. Each round adds one more!</div>
+  <button class="overlay-btn" onclick="startGame()">▶ START GAME</button>
+  <a href="../../index.html" class="overlay-btn-secondary">← BACK TO LOBBY</a>
+</div>
+<div class="overlay hidden" id="gameOverScreen">
+  <div class="overlay-icon">❌</div>
+  <div class="overlay-title" style="color:#ff006e">WRONG!</div>
+  <div class="overlay-score">SCORE: <span id="finalScore">0</span></div>
+  <div style="font-size:0.85rem;color:rgba(255,255,255,0.4);font-family:'Orbitron',monospace">REACHED ROUND <span id="finalRound">0</span></div>
+  <button class="overlay-btn" onclick="startGame()">↺ PLAY AGAIN</button>
+  <a href="../../index.html" class="overlay-btn-secondary">← BACK TO LOBBY</a>
+</div>
+<script>
+const COLORS=['#ff006e','#06ffa5','#ffbe0b','#8338ec'];
+let sequence,playerSeq,round,score,hiscore=0,showing,canClick;
+
+function startGame(){
+  ['startScreen','gameOverScreen'].forEach(id=>document.getElementById(id).classList.add('hidden'));
+  sequence=[];playerSeq=[];round=0;score=0;showing=false;canClick=false;
+  document.getElementById('score').textContent=0;
+  nextRound();
+}
+
+function nextRound(){
+  round++;playerSeq=[];
+  document.getElementById('roundNum').textContent=round;
+  sequence.push(Math.floor(Math.random()*4));
+  setStatus('WATCH...','watching');
+  setTimeout(()=>showSequence(),600);
+}
+
+async function showSequence(){
+  showing=true;canClick=false;
+  for(let i=0;i<sequence.length;i++){
+    await delay(300);
+    await flash(sequence[i]);
+  }
+  showing=false;canClick=true;
+  setStatus('YOUR TURN!','your-turn');
+}
+
+function flash(idx){
+  return new Promise(res=>{
+    const btn=document.getElementById('btn'+idx);
+    btn.classList.add('lit');
+    setTimeout(()=>{btn.classList.remove('lit');setTimeout(res,100);},Math.max(300,600-round*15));
+  });
+}
+
+function delay(ms){return new Promise(r=>setTimeout(r,ms));}
+function setStatus(text,cls=''){
+  const el=document.getElementById('simonStatus');
+  el.textContent=text;el.className='simon-status '+(cls||'');
+}
+
+function playerClick(idx){
+  if(!canClick||showing)return;
+  const btn=document.getElementById('btn'+idx);
+  btn.classList.add('lit');
+  setTimeout(()=>btn.classList.remove('lit'),200);
+  playerSeq.push(idx);
+  const pos=playerSeq.length-1;
+  if(playerSeq[pos]!==sequence[pos]){
+    canClick=false;
+    btn.classList.add('wrong');
+    setStatus('WRONG!','');
+    setTimeout(()=>{btn.classList.remove('wrong');endGame();},600);
+    return;
+  }
+  score+=round*5;document.getElementById('score').textContent=score;
+  if(score>hiscore){hiscore=score;document.getElementById('hiscore').textContent=hiscore;}
+  if(playerSeq.length===sequence.length){
+    canClick=false;setStatus('✓ CORRECT!','');
+    setTimeout(nextRound,1000);
+  }
+}
+
+function endGame(){
+  document.getElementById('finalScore').textContent=score;
+  document.getElementById('finalRound').textContent=round;
+  document.getElementById('gameOverScreen').classList.remove('hidden');
+}
+
+for(let i=0;i<4;i++){
+  const btn=document.getElementById('btn'+i);
+  btn.addEventListener('click',()=>playerClick(i));
+  btn.addEventListener('touchstart',e=>{e.preventDefault();playerClick(i);},{passive:false});
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Flappy Bird — ARCADE NEXUS</title>
+<link rel="stylesheet" href="../../css/main.css">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@300;500;700&display=swap" rel="stylesheet">
+</head>
+<body class="game-page">
+<div class="bg-effects"><div class="bg-orb orb3"></div><div class="scanlines"></div></div>
+<div class="game-topbar">
+  <a href="../../index.html" class="back-btn">← LOBBY</a>
+  <div class="game-title-bar" style="color:#ffbe0b">🐤 FLAPPY BIRD</div>
+  <div class="score-bar">
+    <div class="score-pill">SCORE: <span id="score">0</span></div>
+    <div class="hiscore-pill">BEST: <span id="hiscore">0</span></div>
+  </div>
+</div>
+<div class="game-wrap"><canvas id="c"></canvas></div>
+<div class="overlay" id="startScreen">
+  <div class="overlay-icon">🐤</div>
+  <div class="overlay-title">FLAPPY BIRD</div>
+  <div class="overlay-sub">Press Space or tap/click to flap. Navigate through the neon pipes!</div>
+  <button class="overlay-btn" onclick="startGame()">▶ START GAME</button>
+  <a href="../../index.html" class="overlay-btn-secondary">← BACK TO LOBBY</a>
+</div>
+<div class="overlay hidden" id="gameOverScreen">
+  <div class="overlay-icon">💥</div>
+  <div class="overlay-title" style="color:#ff006e">GAME OVER</div>
+  <div class="overlay-score">SCORE: <span id="finalScore">0</span></div>
+  <button class="overlay-btn" onclick="startGame()">↺ PLAY AGAIN</button>
+  <a href="../../index.html" class="overlay-btn-secondary">← BACK TO LOBBY</a>
+</div>
+<div class="controls-hint">
+  <span><span class="ctrl-key">SPACE</span><span class="ctrl-label">FLAP</span></span>
+  <span><span class="ctrl-key">CLICK / TAP</span><span class="ctrl-label">ALSO FLAP</span></span>
+</div>
+<script>
+const canvas=document.getElementById('c'),ctx=canvas.getContext('2d');
+const W=Math.min(window.innerWidth-40,400),H=Math.min(window.innerHeight-180,550);
+canvas.width=W;canvas.height=H;
+const BIRD_X=80,BR=16,GAP=155,PIPE_W=52,PIPE_SPD=2.8,GRAVITY=0.42,JUMP=-8.5;
+let by,bvy,pipes,score,hiscore=0,frame,loop,running=false;
+let stars=Array.from({length:60},()=>({x:Math.random()*W,y:Math.random()*H,r:Math.random()*1.5+0.5,s:Math.random()*0.5+0.2}));
+
+function startGame(){
+  ['startScreen','gameOverScreen'].forEach(id=>document.getElementById(id).classList.add('hidden'));
+  by=H/2;bvy=0;pipes=[{x:W,h:Math.random()*(H-GAP-100)+60}];
+  score=0;frame=0;running=true;
+  document.getElementById('score').textContent=0;
+  clearInterval(loop);loop=setInterval(tick,16);
+}
+
+function flap(){if(running)bvy=JUMP;}
+
+function tick(){
+  frame++;
+  bvy+=GRAVITY;by+=bvy;
+  if(by-BR<0||by+BR>H)return endGame();
+  pipes.forEach(p=>p.x-=PIPE_SPD);
+  if(pipes[pipes.length-1].x<W-200)
+    pipes.push({x:W,h:Math.random()*(H-GAP-100)+60});
+  if(pipes[0].x<-PIPE_W){pipes.shift();score++;document.getElementById('score').textContent=score;if(score>hiscore){hiscore=score;document.getElementById('hiscore').textContent=hiscore;}}
+  pipes.forEach(p=>{
+    if(BIRD_X+BR>p.x&&BIRD_X-BR<p.x+PIPE_W&&(by-BR<p.h||by+BR>p.h+GAP))endGame();
+  });
+  draw();
+}
+
+function draw(){
+  // sky gradient
+  const sky=ctx.createLinearGradient(0,0,0,H);
+  sky.addColorStop(0,'#060010');sky.addColorStop(1,'#1a0830');
+  ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
+  // stars
+  stars.forEach(s=>{
+    s.x-=s.s;if(s.x<0)s.x=W;
+    ctx.fillStyle='rgba(255,255,255,0.7)';
+    ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,Math.PI*2);ctx.fill();
+  });
+  // pipes
+  pipes.forEach(p=>{
+    // top pipe
+    const g1=ctx.createLinearGradient(p.x,0,p.x+PIPE_W,0);
+    g1.addColorStop(0,'#04a86e');g1.addColorStop(1,'#06ffa5');
+    ctx.save();ctx.shadowBlur=20;ctx.shadowColor='#06ffa5';
+    ctx.fillStyle=g1;ctx.fillRect(p.x,0,PIPE_W,p.h);
+    // cap
+    ctx.fillStyle='#04d48a';ctx.fillRect(p.x-5,p.h-18,PIPE_W+10,18);
+    // bottom pipe
+    ctx.fillStyle=g1;ctx.fillRect(p.x,p.h+GAP,PIPE_W,H);
+    ctx.fillStyle='#04d48a';ctx.fillRect(p.x-5,p.h+GAP,PIPE_W+10,18);
+    ctx.restore();
+  });
+  // bird body
+  const bx=BIRD_X;
+  ctx.save();
+  ctx.translate(bx,by);
+  ctx.rotate(Math.min(Math.max(bvy*0.08,-0.5),1));
+  ctx.shadowBlur=25;ctx.shadowColor='#ffbe0b';
+  ctx.fillStyle='#ffbe0b';
+  ctx.beginPath();ctx.ellipse(0,0,BR,BR-2,0,0,Math.PI*2);ctx.fill();
+  // wing
+  ctx.fillStyle='#ff9500';
+  ctx.beginPath();ctx.ellipse(-4,4,8,5,0.3,0,Math.PI*2);ctx.fill();
+  // eye
+  ctx.shadowBlur=0;ctx.fillStyle='#fff';
+  ctx.beginPath();ctx.arc(6,-4,5,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#000';ctx.beginPath();ctx.arc(8,-4,2.5,0,Math.PI*2);ctx.fill();
+  // beak
+  ctx.fillStyle='#ff7700';
+  ctx.beginPath();ctx.moveTo(BR,0);ctx.lineTo(BR+8,2);ctx.lineTo(BR,-2);ctx.closePath();ctx.fill();
+  ctx.restore();
+  // score
+  ctx.font="bold 28px 'Orbitron',monospace";ctx.textAlign='center';
+  ctx.fillStyle='rgba(255,255,255,0.9)';ctx.shadowBlur=15;ctx.shadowColor='#ffbe0b';
+  ctx.fillText(score,W/2,45);ctx.shadowBlur=0;
+}
+
+function endGame(){running=false;clearInterval(loop);document.getElementById('finalScore').textContent=score;document.getElementById('gameOverScreen').classList.remove('hidden');}
+
+window.addEventListener('keydown',e=>{if(e.key===' '||e.key==='ArrowUp'){e.preventDefault();flap();}});
+canvas.addEventListener('click',flap);
+canvas.addEventListener('touchstart',e=>{e.preventDefault();flap();},{passive:false});
+ctx.fillStyle='#060010';ctx.fillRect(0,0,W,H);
+</script>
+</body>
+</html>

@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Speed Typing — ARCADE NEXUS</title>
+<link rel="stylesheet" href="../../css/main.css">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@300;500;700&display=swap" rel="stylesheet">
+<style>
+.typing-area{position:relative;z-index:10;width:100%;max-width:580px;display:flex;flex-direction:column;align-items:center;gap:16px;}
+.falling-zone{position:relative;width:100%;height:340px;background:rgba(255,255,255,0.02);border:1px solid rgba(255,255,255,0.06);border-radius:16px;overflow:hidden;}
+.falling-word{position:absolute;font-family:'Orbitron',monospace;font-size:1rem;font-weight:700;color:#00f5ff;text-shadow:0 0 10px #00f5ff;white-space:nowrap;transition:color 0.2s;}
+.falling-word.matched{color:#06ffa5;text-shadow:0 0 20px #06ffa5;}
+.danger-zone{position:absolute;bottom:0;left:0;right:0;height:40px;background:linear-gradient(transparent,rgba(255,0,110,0.15));border-top:1px solid rgba(255,0,110,0.3);}
+.input-row{display:flex;gap:10px;width:100%;}
+.typing-input{
+  flex:1;background:rgba(131,56,236,0.15);border:2px solid rgba(131,56,236,0.4);
+  color:#fff;font-family:'Orbitron',monospace;font-size:1.1rem;font-weight:700;
+  padding:14px 18px;border-radius:12px;outline:none;letter-spacing:0.08em;
+  transition:border-color 0.2s;text-transform:uppercase;
+}
+.typing-input:focus{border-color:#8338ec;box-shadow:0 0 20px rgba(131,56,236,0.3);}
+.typing-input.correct{border-color:#06ffa5;box-shadow:0 0 20px rgba(6,255,165,0.3);}
+.lives-bar{display:flex;gap:8px;}
+.life-dot{width:14px;height:14px;border-radius:50%;background:#ff006e;box-shadow:0 0 8px #ff006e;transition:all 0.3s;}
+.life-dot.lost{background:rgba(255,255,255,0.1);box-shadow:none;}
+.game-wrap{flex-direction:column;}
+</style>
+</head>
+<body class="game-page">
+<div class="bg-effects"><div class="bg-orb" style="width:500px;height:500px;background:#06ffa5;top:0;right:0;opacity:0.08;filter:blur(80px);position:absolute;"></div><div class="scanlines"></div></div>
+<div class="game-topbar">
+  <a href="../../index.html" class="back-btn">← LOBBY</a>
+  <div class="game-title-bar" style="color:#06ffa5">⌨️ SPEED TYPING</div>
+  <div class="score-bar">
+    <div class="score-pill">SCORE: <span id="score">0</span></div>
+    <div class="hiscore-pill">BEST: <span id="hiscore">0</span></div>
+  </div>
+</div>
+<div class="game-wrap">
+  <div class="typing-area">
+    <div style="display:flex;justify-content:space-between;width:100%;align-items:center;">
+      <div class="lives-bar" id="livesBar"></div>
+      <div style="font-family:'Orbitron',monospace;font-size:0.75rem;color:rgba(255,255,255,0.3)">LEVEL: <span id="level" style="color:#06ffa5">1</span></div>
+    </div>
+    <div class="falling-zone" id="fallingZone">
+      <div class="danger-zone"></div>
+    </div>
+    <div class="input-row">
+      <input class="typing-input" id="typingInput" placeholder="TYPE HERE..." autocomplete="off" autocorrect="off" spellcheck="false">
+    </div>
+  </div>
+</div>
+<div class="overlay" id="startScreen">
+  <div class="overlay-icon">⌨️</div>
+  <div class="overlay-title">SPEED TYPING</div>
+  <div class="overlay-sub">Words fall from above. Type them before they reach the danger zone! Speed increases over time. You have 3 lives.</div>
+  <button class="overlay-btn" onclick="startGame()">▶ START GAME</button>
+  <a href="../../index.html" class="overlay-btn-secondary">← BACK TO LOBBY</a>
+</div>
+<div class="overlay hidden" id="gameOverScreen">
+  <div class="overlay-icon">💀</div>
+  <div class="overlay-title" style="color:#ff006e">GAME OVER</div>
+  <div class="overlay-score">SCORE: <span id="finalScore">0</span></div>
+  <button class="overlay-btn" onclick="startGame()">↺ PLAY AGAIN</button>
+  <a href="../../index.html" class="overlay-btn-secondary">← BACK TO LOBBY</a>
+</div>
+<script>
+const WORDS=['ARCADE','NEXUS','SPACE','PIXEL','LASER','NEON','CYBER','FLASH','STORM','BLAZE','VORTEX','NOVA','TURBO','HYPER','GHOST','QUASAR','PRISM','SIGMA','DELTA','GAMMA','ORBIT','COMET','PULSE','WARP','BOOST','NITRO','SURGE','RAPID','SWIFT','ULTRA','MEGA','ALPHA','OMEGA','ZETA','SONIC','BEAM','ECHO','FLUX','GLOW'];
+let words,score,hiscore=0,lives,loop,spawnTimer,level,typed;
+const zone=document.getElementById('fallingZone');
+const input=document.getElementById('typingInput');
+const ZONE_H=340;
+
+function startGame(){
+  ['startScreen','gameOverScreen'].forEach(id=>document.getElementById(id).classList.add('hidden'));
+  words=[];score=0;lives=3;level=1;
+  document.getElementById('score').textContent=0;
+  document.getElementById('level').textContent=1;
+  updateLives();
+  zone.innerHTML='<div class="danger-zone"></div>';
+  input.value='';input.focus();
+  clearInterval(loop);clearInterval(spawnTimer);
+  spawnWord();
+  spawnTimer=setInterval(()=>{spawnWord();level=Math.floor(score/200)+1;document.getElementById('level').textContent=level;},Math.max(1200,3000-score*2));
+  loop=setInterval(tick,50);
+}
+
+function updateLives(){
+  const bar=document.getElementById('livesBar');
+  bar.innerHTML='';
+  for(let i=0;i<3;i++){
+    const d=document.createElement('div');
+    d.className='life-dot'+(i>=lives?' lost':'');
+    bar.appendChild(d);
+  }
+}
+
+function spawnWord(){
+  if(words.length>6)return;
+  const w=WORDS[Math.floor(Math.random()*WORDS.length)];
+  const el=document.createElement('div');
+  el.className='falling-word';
+  el.textContent=w;
+  const x=20+Math.random()*(zone.offsetWidth-120);
+  el.style.left=x+'px';el.style.top='-30px';
+  zone.appendChild(el);
+  const spd=0.8+level*0.15+Math.random()*0.3;
+  words.push({el,word:w,y:-30,spd});
+}
+
+function tick(){
+  let typed=input.value.toUpperCase().trim();
+  words.forEach(w=>{
+    w.y+=w.spd;
+    w.el.style.top=w.y+'px';
+    w.el.classList.toggle('matched',typed.length>0&&w.word.startsWith(typed));
+  });
+  // check danger zone
+  words=words.filter(w=>{
+    if(w.y>ZONE_H-42){
+      w.el.remove();lives--;updateLives();
+      if(lives<=0){endGame();return false;}
+      return false;
+    }
+    return true;
+  });
+}
+
+function endGame(){clearInterval(loop);clearInterval(spawnTimer);document.getElementById('finalScore').textContent=score;document.getElementById('gameOverScreen').classList.remove('hidden');}
+
+input.addEventListener('input',e=>{
+  const val=input.value.toUpperCase().trim();
+  const idx=words.findIndex(w=>w.word===val);
+  if(idx!==-1){
+    const pts=(10+words[idx].word.length*5)*level;
+    score+=pts;
+    if(score>hiscore){hiscore=score;document.getElementById('hiscore').textContent=hiscore;}
+    document.getElementById('score').textContent=score;
+    words[idx].el.style.transition='all 0.2s';
+    words[idx].el.style.color='#ffbe0b';
+    words[idx].el.style.transform='scale(1.3)';
+    setTimeout(()=>words[idx].el.remove(),200);
+    words.splice(idx,1);input.value='';
+    // spawn immediately
+    clearInterval(spawnTimer);
+    spawnTimer=setInterval(()=>{spawnWord();level=Math.floor(score/200)+1;document.getElementById('level').textContent=level;},Math.max(1200,3000-score*2));
+    spawnWord();
+  }
+  // color feedback
+  const partial=words.some(w=>w.word.startsWith(val));
+  input.classList.toggle('correct',val.length>0&&partial);
+});
+input.addEventListener('keydown',e=>{if(e.key==='Escape')input.value='';});
+</script>
+</body>
+</html>
